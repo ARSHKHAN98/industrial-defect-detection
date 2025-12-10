@@ -1,0 +1,31 @@
+version: '3.8'
+
+services:
+  defect-detector:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./outputs:/app/outputs:ro
+    environment:
+      - MODEL_PATH=outputs/model.pth
+      - ENCODER_PATH=outputs/label_encoder.json
+    restart: unless-stopped
+    
+  # Optional: GPU support
+  defect-detector-gpu:
+    build: .
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./outputs:/app/outputs:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    profiles:
+      - gpu
+
