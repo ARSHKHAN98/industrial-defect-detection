@@ -1,0 +1,11 @@
+torch
+torchvision
+pillow
+pandas
+scikit-learn
+fastapi
+uvicorn
+python-multipart
+matplotlib
+numpy
+
