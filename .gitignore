@@ -1,38 +1,67 @@
-# Byte-compiled / optimized / DLL files
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
 
-# Model outputs
-outputs/
+# PyTorch
 *.pth
+*.pt
 *.onnx
 
-# Data files
-data/images/
+# Data
+data/
+outputs/
+*.csv
 *.jpg
 *.jpeg
 *.png
-!data/sample_manifest.csv
-
-# Virtual environment
-venv/
-.venv/
-env/
+*.bmp
 
 # IDE
-.idea/
 .vscode/
+.idea/
 *.swp
+*.swo
+*~
 
-# Jupyter
-.ipynb_checkpoints/
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+*.cover
+
+# Docker
+.dockerignore
+
+# Logs
+logs/
+*.log
 
 # OS
 .DS_Store
 Thumbs.db
-
-# Logs
-*.log
-logs/
-
