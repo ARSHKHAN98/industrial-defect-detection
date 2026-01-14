@@ -40,6 +40,11 @@ class Settings:
     CACHE_SIZE: int = int(os.getenv('CACHE_SIZE', '100'))
     CACHE_TTL: int = int(os.getenv('CACHE_TTL', '300'))  # seconds
     WORKER_POOL_SIZE: int = int(os.getenv('WORKER_POOL_SIZE', '4'))
+    MAX_CONCURRENT_REQUESTS: int = int(os.getenv('MAX_CONCURRENT_REQUESTS', '10'))
+    
+    # Artifacts
+    ARTIFACTS_PATH: str = os.getenv('ARTIFACTS_PATH', './artifacts')
+    MAX_ARTIFACT_SIZE_MB: int = int(os.getenv('MAX_ARTIFACT_SIZE_MB', '5'))
     
     # Observability
     LOG_LEVEL: str = os.getenv('LOG_LEVEL', 'INFO')

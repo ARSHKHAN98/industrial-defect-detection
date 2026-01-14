@@ -48,6 +48,19 @@ inference_errors_total = Counter(
     registry=registry
 )
 
+concurrency_saturation_total = Counter(
+    'concurrency_saturation_total',
+    'Total number of requests rejected due to concurrency limits',
+    registry=registry
+)
+
+batch_jobs_total = Counter(
+    'batch_jobs_total',
+    'Total number of batch jobs',
+    ['status'],
+    registry=registry
+)
+
 
 class MetricsCollector:
     """Helper class for collecting metrics."""
@@ -64,6 +77,10 @@ class MetricsCollector:
         """Record an error."""
         if self.enabled:
             inference_errors_total.labels(endpoint=endpoint, error_type=error_type).inc()
+            
+            # Track saturation separately
+            if error_type == 'saturated':
+                concurrency_saturation_total.inc()
     
     def record_model_load_time(self, model_type: str, duration: float):
         """Record model loading time."""
