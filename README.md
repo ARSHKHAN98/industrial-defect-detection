@@ -39,6 +39,8 @@ src/
 - ✅ API key authentication
 - ✅ Request ID propagation
 - ✅ CORS support
+- ✅ Async batch inference pipeline
+- ✅ Artifact storage for large payloads
 
 ### Performance & Reliability
 - ✅ Models loaded at startup (not per request)
@@ -46,6 +48,8 @@ src/
 - ✅ Async request handling
 - ✅ Configurable timeouts
 - ✅ Graceful error handling
+- ✅ Concurrency limiting with backpressure (HTTP 429)
+- ✅ Background batch processing
 
 ### Observability
 - ✅ `/health` and `/ready` endpoints
@@ -154,13 +158,26 @@ curl -X POST "http://localhost:8000/v1/infer" \
 #### `POST /v1/infer/explain`
 Classification with Grad-CAM explanation
 
-**Response:**
+**Query Parameters:**
+- `mode`: `inline` (default, base64 in response) or `url` (artifact URL)
+
+**Response (inline mode):**
 ```json
 {
   "prediction": "defective",
-    "confidence": 0.9234,
+  "confidence": 0.9234,
   "inference_time_ms": 24.5,
-    "explanation_image": "data:image/png;base64,..."
+  "explanation_image": "data:image/png;base64,..."
+}
+```
+
+**Response (url mode):**
+```json
+{
+  "prediction": "defective",
+  "confidence": 0.9234,
+  "inference_time_ms": 24.5,
+  "explanation_url": "/v1/artifacts/abc-123"
 }
 ```
 
@@ -181,7 +198,22 @@ Anomaly detection
 #### `POST /v1/anomaly/heatmap`
 Anomaly detection with error heatmap
 
-**Response:**
+**Query Parameters:**
+- `mode`: `inline` (default, base64 in response) or `url` (artifact URL)
+
+**Response (inline mode):**
+```json
+{
+  "is_anomaly": true,
+  "reconstruction_error": 0.042315,
+  "threshold": 0.035000,
+  "status": "anomaly_detected",
+  "inference_time_ms": 22.7,
+  "error_heatmap": "data:image/png;base64,..."
+}
+```
+
+**Response (url mode):**
 ```json
 {
     "is_anomaly": true,
@@ -189,9 +221,80 @@ Anomaly detection with error heatmap
     "threshold": 0.035000,
   "status": "anomaly_detected",
   "inference_time_ms": 22.7,
-  "error_heatmap": "data:image/png;base64,..."
+  "heatmap_url": "/v1/artifacts/xyz-789"
 }
 ```
+
+### Batch Inference
+
+#### `POST /v1/batch`
+Submit multiple images for async batch processing
+
+**Request:**
+```bash
+curl -X POST "http://localhost:8000/v1/batch" \
+  -H "X-API-Key: your-api-key" \
+  -F "files=@image1.jpg" \
+  -F "files=@image2.jpg" \
+  -F "files=@image3.jpg"
+```
+
+**Response:**
+```json
+{
+  "job_id": "abc-123-def-456",
+  "status": "QUEUED",
+  "total_images": 3
+}
+```
+
+#### `GET /v1/batch/{job_id}`
+Get batch job status and results
+
+**Response (processing):**
+```json
+{
+  "job_id": "abc-123-def-456",
+  "status": "PROCESSING",
+  "total_images": 3,
+  "completed_images": 1,
+  "created_at": "2026-01-14T10:30:00Z",
+  "updated_at": "2026-01-14T10:30:05Z"
+}
+```
+
+**Response (completed):**
+```json
+{
+  "job_id": "abc-123-def-456",
+  "status": "SUCCESS",
+  "total_images": 3,
+  "completed_images": 3,
+  "results": [
+    {
+      "filename": "image1.jpg",
+      "prediction": "normal",
+      "confidence": 0.95,
+      "inference_time_ms": 12.3
+    },
+    {
+      "filename": "image2.jpg",
+      "prediction": "defective",
+      "confidence": 0.89,
+      "inference_time_ms": 13.1
+    }
+  ],
+  "created_at": "2026-01-14T10:30:00Z",
+  "updated_at": "2026-01-14T10:30:15Z"
+}
+```
+
+### Artifact Retrieval
+
+#### `GET /v1/artifacts/{artifact_id}`
+Retrieve saved heatmap/visualization
+
+**Response:** PNG image
 
 ## Configuration
 
@@ -218,6 +321,12 @@ Environment variables (see `.env.example`):
 - `CACHE_TTL`: Cache TTL in seconds (default: 300)
 - `DEVICE`: Compute device (auto/cuda/cpu)
 - `INFERENCE_TIMEOUT`: Request timeout in seconds (default: 30)
+- `MAX_CONCURRENT_REQUESTS`: Max concurrent inference requests (default: 10)
+- `MAX_BATCH_SIZE`: Maximum batch size (default: 32)
+
+### Artifacts
+- `ARTIFACTS_PATH`: Path to store artifacts (default: ./artifacts)
+- `MAX_ARTIFACT_SIZE_MB`: Max artifact size in MB (default: 5)
 
 ### Observability
 - `LOG_LEVEL`: Logging level (INFO/DEBUG/WARNING)
