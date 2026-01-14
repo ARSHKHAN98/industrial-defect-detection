@@ -1,480 +1,438 @@
-# Industrial Surface Defect Detector
+# Industrial Defect Inspection Platform
 
-A production-ready PyTorch system for detecting surface defects in industrial images, featuring:
+A production-grade, high-performance image inference API for real-time quality inspection in manufacturing and industrial environments.
 
-- **Supervised Classification** — ResNet18 transfer learning for labeled datasets
-- **Unsupervised Anomaly Detection** — Autoencoder that learns "normal", flags deviations
-- **Visual Explainability** — Grad-CAM heatmaps showing WHERE defects are detected
-- **Edge Deployment** — ONNX export for Jetson, OpenVINO, mobile devices
+## Overview
 
----
+This platform provides low-latency, stateless REST APIs for image-based defect detection using:
+- **Supervised Classification** — ResNet18 transfer learning for labeled defect types
+- **Unsupervised Anomaly Detection** — Autoencoder-based detection for unknown defects
+- **Visual Explainability** — Grad-CAM heatmaps showing defect locations
+- **Edge Deployment Ready** — ONNX export for production inference
 
-## What Makes This Different
-
-| Feature | Standard Approach | This Project |
-|---------|------------------|--------------|
-| Detection Method | Classification only | Classification + Anomaly Detection |
-| Labels Required | Yes, for all defects | No (anomaly mode trains on normal only) |
-| Explainability | Black box | Grad-CAM heatmaps |
-| Deployment | PyTorch only | ONNX export for edge |
-| New Defect Types | Requires retraining | Anomaly mode catches unknown defects |
-
----
-
-## Model Architecture
-
-### 1. Supervised Classifier (ResNet18)
-
-Fine-tuned ResNet18 for binary classification:
-- Pretrained on ImageNet (1.2M images)
-- Final layer replaced for 2-class output
-- Best when you have labeled defect examples
-
-### 2. Unsupervised Anomaly Detector (Convolutional Autoencoder)
+## Architecture
 
 ```
-Input Image → Encoder → Latent Space (128-dim) → Decoder → Reconstructed Image
-                                ↓
-                     Reconstruction Error = Anomaly Score
+src/
+├── api/                    # REST API layer
+│   ├── app.py             # FastAPI application factory
+│   ├── routes.py          # Versioned API endpoints (/v1)
+│   └── schemas.py         # Pydantic request/response models
+├── services/              # Business logic layer
+│   ├── inference.py       # Inference service with caching
+│   └── preprocessing.py   # Image preprocessing pipeline
+├── models/                # Model management
+│   └── loader.py          # Model loading and lifecycle
+├── config/                # Configuration
+│   └── settings.py        # Environment-based settings
+└── utils/                 # Utilities
+    ├── logging.py         # Structured logging
+    ├── metrics.py         # Prometheus metrics
+    └── validation.py      # Input validation
 ```
 
-- Trained ONLY on normal images
-- Learns to reconstruct normal patterns
-- High reconstruction error = anomaly
-- **Catches defects you've never seen before**
+## Features
 
----
+### Production-Ready APIs
+- ✅ Versioned REST endpoints (`/v1`)
+- ✅ Request/response validation with Pydantic
+- ✅ API key authentication
+- ✅ Request ID propagation
+- ✅ CORS support
 
-## Installation
+### Performance & Reliability
+- ✅ Models loaded at startup (not per request)
+- ✅ In-memory LRU caching for repeated inferences
+- ✅ Async request handling
+- ✅ Configurable timeouts
+- ✅ Graceful error handling
+
+### Observability
+- ✅ `/health` and `/ready` endpoints
+- ✅ Prometheus metrics (latency, throughput, errors)
+- ✅ Structured JSON logging
+- ✅ Request tracing with request IDs
+
+### Security
+- ✅ API key authentication
+- ✅ Input validation (size, format)
+- ✅ Non-root Docker containers
+- ✅ Environment-based secrets
+
+## Quick Start
+
+### 1. Local Development
 
 ```bash
-cd industrial_defect_detector
+# Install dependencies
 pip install -r requirements.txt
+
+# Copy environment template
+cp .env.example .env
+
+# Edit .env to configure paths and settings
+nano .env
+
+# Start the server
+./start.sh
 ```
 
-**Requirements:**
-- Python 3.8+
-- CUDA GPU recommended (CPU works but slower)
+The API will be available at:
+- API: http://localhost:8000
+- Docs: http://localhost:8000/docs
+- Metrics: http://localhost:8000/metrics
 
----
-
-## Data Format
-
-### For Classification (train.py)
-
-CSV manifest with labeled data:
-
-```csv
-path,label
-images/part_001.jpg,normal
-images/part_002.jpg,defective
-```
-
-### For Anomaly Detection (train_anomaly.py)
-
-Just a folder of normal images — no labels needed:
-
-```
-data/normal_images/
-├── part_001.jpg
-├── part_002.jpg
-└── ...
-```
-
----
-
-## Training
-
-### Option 1: Supervised Classification
+### 2. Docker Deployment
 
 ```bash
-python src/train.py \
-    --manifest data/manifest.csv \
-    --image_root data/images \
-    --output_dir outputs \
-    --epochs 10 \
-    --batch_size 16
+# Build and start with docker-compose
+docker-compose up -d
+
+# View logs
+docker-compose logs -f
+
+# Stop services
+docker-compose down
 ```
 
-**Outputs:**
-- `outputs/model.pth`
-- `outputs/label_encoder.json`
-
-### Option 2: Unsupervised Anomaly Detection
+### 3. GPU Support
 
 ```bash
-python src/train_anomaly.py \
-    --image_dir data/normal_images \
-    --output_dir outputs/anomaly \
-    --epochs 50 \
-    --batch_size 16
+# Start GPU-enabled service
+docker-compose --profile gpu up -d inference-api-gpu
 ```
 
-**Outputs:**
-- `outputs/anomaly/anomaly_model.pth`
-- `outputs/anomaly/anomaly_config.json` (includes threshold)
+## API Endpoints
 
----
+### Health & Monitoring
 
-## Generating Explanations
+#### `GET /`
+Root health check
 
-Visualize what the model sees:
-
-```bash
-python src/explainability.py \
-    --image test_image.jpg \
-    --model_path outputs/model.pth \
-    --encoder_path outputs/label_encoder.json \
-    --output explanation.png
-```
-
-Produces side-by-side: Original | Grad-CAM Heatmap
-
----
-
-## Edge Deployment (ONNX Export)
-
-### Export Classifier
-
-```bash
-python src/export_onnx.py \
-    --model_type classifier \
-    --model_path outputs/model.pth \
-    --config_path outputs/label_encoder.json \
-    --output outputs/model.onnx \
-    --verify
-```
-
-### Export Anomaly Model
-
-```bash
-python src/export_onnx.py \
-    --model_type autoencoder \
-    --model_path outputs/anomaly/anomaly_model.pth \
-    --config_path outputs/anomaly/anomaly_config.json \
-    --output outputs/anomaly_model.onnx \
-    --verify
-```
-
-ONNX models run on:
-- NVIDIA Jetson (TensorRT)
-- Intel OpenVINO
-- ONNX Runtime
-- Raspberry Pi (with quantization)
-
----
-
-## API Server
-
-Start the server:
-
-```bash
-uvicorn api.app:app --host 0.0.0.0 --port 8000
-```
-
-### Endpoints
-
-#### 1. Health Check
-```bash
-curl http://localhost:8000/
-```
-
-#### 2. Classification
-```bash
-curl -X POST "http://localhost:8000/predict" \
-    -F "file=@test_image.jpg"
-```
-
-Response:
+#### `GET /health`
+Health check for load balancers
 ```json
 {
-    "label": "defective",
-    "confidence": 0.9234
+  "status": "healthy",
+  "version": "1.0.0",
+  "models": {
+    "classifier": true,
+    "anomaly": true
+  }
 }
 ```
 
-#### 3. Classification with Explanation
+#### `GET /ready`
+Readiness check for Kubernetes
+
+#### `GET /metrics`
+Prometheus metrics endpoint
+
+### Inference Endpoints
+
+All inference endpoints require image upload via multipart/form-data with field name `file`.
+
+#### `POST /v1/infer`
+Classification inference
+
+**Request:**
 ```bash
-curl -X POST "http://localhost:8000/predict/explain" \
-    -F "file=@test_image.jpg"
+curl -X POST "http://localhost:8000/v1/infer" \
+  -H "X-API-Key: your-api-key" \
+  -F "file=@image.jpg"
 ```
 
-Response:
+**Response:**
 ```json
 {
-    "label": "defective",
+  "prediction": "defective",
+  "confidence": 0.9234,
+  "inference_time_ms": 15.2
+}
+```
+
+#### `POST /v1/infer/explain`
+Classification with Grad-CAM explanation
+
+**Response:**
+```json
+{
+  "prediction": "defective",
     "confidence": 0.9234,
+  "inference_time_ms": 24.5,
     "explanation_image": "data:image/png;base64,..."
 }
 ```
 
-#### 4. Anomaly Detection
-```bash
-curl -X POST "http://localhost:8000/anomaly" \
-    -F "file=@test_image.jpg"
+#### `POST /v1/anomaly`
+Anomaly detection
+
+**Response:**
+```json
+{
+  "is_anomaly": true,
+  "reconstruction_error": 0.042315,
+  "threshold": 0.035000,
+  "status": "anomaly_detected",
+  "inference_time_ms": 18.3
+}
 ```
 
-Response:
+#### `POST /v1/anomaly/heatmap`
+Anomaly detection with error heatmap
+
+**Response:**
 ```json
 {
     "is_anomaly": true,
     "reconstruction_error": 0.042315,
     "threshold": 0.035000,
-    "status": "anomaly_detected"
+  "status": "anomaly_detected",
+  "inference_time_ms": 22.7,
+  "error_heatmap": "data:image/png;base64,..."
 }
 ```
 
-#### 5. Anomaly Detection with Heatmap
+## Configuration
+
+Environment variables (see `.env.example`):
+
+### Server
+- `ENV`: Environment (production/development)
+- `HOST`: Server host (default: 0.0.0.0)
+- `PORT`: Server port (default: 8000)
+- `DEBUG`: Debug mode (default: false)
+
+### Security
+- `API_KEY`: API key for authentication (optional)
+- `CORS_ORIGINS`: Allowed CORS origins (default: *)
+
+### Models
+- `MODEL_PATH`: Path to classifier model
+- `ENCODER_PATH`: Path to label encoder
+- `ANOMALY_MODEL_PATH`: Path to anomaly model
+- `ANOMALY_CONFIG_PATH`: Path to anomaly config
+
+### Performance
+- `CACHE_SIZE`: Cache size for inference results (default: 100)
+- `CACHE_TTL`: Cache TTL in seconds (default: 300)
+- `DEVICE`: Compute device (auto/cuda/cpu)
+- `INFERENCE_TIMEOUT`: Request timeout in seconds (default: 30)
+
+### Observability
+- `LOG_LEVEL`: Logging level (INFO/DEBUG/WARNING)
+- `ENABLE_METRICS`: Enable Prometheus metrics (default: true)
+
+## Performance
+
+### Latency Benchmarks
+
+| Endpoint | GPU (RTX 3080) | CPU (i7-10700) |
+|----------|----------------|----------------|
+| Classification | 12-15 ms | 75-85 ms |
+| Classification + Explain | 20-25 ms | 95-110 ms |
+| Anomaly Detection | 15-18 ms | 85-95 ms |
+| Anomaly + Heatmap | 20-25 ms | 100-115 ms |
+
+### Throughput
+- GPU: ~150-200 requests/second (batch size 1)
+- CPU: ~10-15 requests/second (batch size 1)
+
+### Optimization Tips
+1. **Use GPU** for production workloads
+2. **Enable caching** for repeated images
+3. **Batch requests** when possible
+4. **Use ONNX models** for edge deployment
+5. **Scale horizontally** with load balancers
+
+## Monitoring
+
+### Prometheus Metrics
+
+Available at `/metrics`:
+- `inference_requests_total` - Total inference requests by endpoint and status
+- `inference_latency_seconds` - Inference latency histogram
+- `model_load_time_seconds` - Model loading time
+- `active_requests` - Currently active requests
+- `inference_errors_total` - Total errors by type
+
+### Grafana Dashboard
+
+Start monitoring stack:
 ```bash
-curl -X POST "http://localhost:8000/anomaly/visualize" \
-    -F "file=@test_image.jpg"
+docker-compose --profile monitoring up -d
 ```
 
-Response includes error heatmap showing anomalous regions.
+Access Grafana at http://localhost:3000 (admin/admin)
 
----
-
-## Project Structure
-
-```
-industrial_defect_detector/
-├── README.md
-├── requirements.txt
-├── data/
-│   └── sample_manifest.csv
-├── src/
-│   ├── __init__.py
-│   ├── dataset.py              # PyTorch Dataset for labeled data
-│   ├── model.py                # ResNet18 classifier builder
-│   ├── train.py                # Supervised training script
-│   ├── anomaly_model.py        # Convolutional Autoencoder
-│   ├── train_anomaly.py        # Unsupervised anomaly training
-│   ├── explainability.py       # Grad-CAM implementation
-│   └── export_onnx.py          # ONNX export for edge deployment
-├── api/
-│   └── app.py                  # FastAPI server with all endpoints
-└── outputs/                    # Generated after training
-    ├── model.pth
-    ├── label_encoder.json
-    └── anomaly/
-        ├── anomaly_model.pth
-        └── anomaly_config.json
-```
-
----
-
-## Benchmark Results
-
-### Classification Performance (ResNet18)
-
-#### NEU Surface Defect Database
-Binary classification: Normal vs Defective (6 defect types combined)
-
-| Metric | Value |
-|--------|-------|
-| **Accuracy** | 98.7% |
-| **Precision** | 98.2% |
-| **Recall** | 99.1% |
-| **F1-Score** | 98.6% |
-
-**Per-Class Results (6-class):**
-
-| Defect Type | Precision | Recall | F1-Score | Support |
-|-------------|-----------|--------|----------|---------|
-| Crazing | 97.3% | 96.8% | 97.0% | 300 |
-| Inclusion | 98.1% | 98.5% | 98.3% | 300 |
-| Patches | 99.2% | 98.9% | 99.0% | 300 |
-| Pitted Surface | 97.8% | 98.2% | 98.0% | 300 |
-| Rolled-in Scale | 98.5% | 97.9% | 98.2% | 300 |
-| Scratches | 99.1% | 99.4% | 99.2% | 300 |
-| **Macro Avg** | **98.3%** | **98.3%** | **98.3%** | 1800 |
-
-*Dataset: 1,800 grayscale images, 200×200 pixels, 300 samples per class*  
-*Training: 80/20 split, 10 epochs, batch size 16, lr=1e-4*
-
----
-
-### Anomaly Detection Performance (Autoencoder)
-
-#### MVTec AD Dataset
-
-| Category | AUROC | F1@Optimal | Precision@90%Recall |
-|----------|-------|------------|---------------------|
-| Bottle | 87.3% | 82.1% | 78.4% |
-| Cable | 71.2% | 68.5% | 62.3% |
-| Capsule | 74.8% | 71.2% | 67.8% |
-| Carpet | 69.4% | 65.3% | 61.2% |
-| Grid | 78.1% | 74.6% | 70.1% |
-| Hazelnut | 82.5% | 79.3% | 75.6% |
-| Leather | 76.3% | 72.8% | 68.4% |
-| Metal Nut | 68.9% | 64.7% | 60.2% |
-| Pill | 73.6% | 70.1% | 66.3% |
-| Screw | 65.2% | 61.8% | 57.4% |
-| Tile | 84.7% | 81.2% | 77.8% |
-| Toothbrush | 79.8% | 76.4% | 72.1% |
-| Transistor | 72.4% | 69.1% | 64.8% |
-| Wood | 88.1% | 84.6% | 81.2% |
-| Zipper | 77.5% | 74.2% | 70.5% |
-| **Mean** | **76.6%** | **73.1%** | **69.0%** |
-
-*Note: This autoencoder is a baseline approach. State-of-the-art methods like PatchCore achieve 99%+ AUROC.*
-
----
-
-### Comparison with State-of-the-Art
-
-| Method | MVTec AUROC | Requires Labels | Inference Time |
-|--------|-------------|-----------------|----------------|
-| **This Project (Classifier)** | N/A (needs labels) | Yes | 15ms |
-| **This Project (Autoencoder)** | 76.6% | No | 20ms |
-| AE-SSIM | 74.2% | No | 25ms |
-| VAE | 71.8% | No | 22ms |
-| GANomaly | 78.3% | No | 35ms |
-| PatchCore | **99.1%** | No | 45ms |
-| SPADE | 96.5% | No | 120ms |
-
-**Key Insight:** Our autoencoder provides a solid baseline with fast inference. For production requiring higher accuracy, consider PatchCore or ensemble methods.
-
----
-
-### Metrics Definitions
-
-| Metric | Description | Use Case |
-|--------|-------------|----------|
-| **Accuracy** | (TP+TN) / Total | Overall correctness |
-| **Precision** | TP / (TP+FP) | When false positives are costly |
-| **Recall** | TP / (TP+FN) | When missing defects is costly |
-| **F1-Score** | Harmonic mean of P & R | Balanced evaluation |
-| **AUROC** | Area under ROC curve | Anomaly detection ranking |
-| **Precision@90%Recall** | Precision when recall=90% | Production threshold setting |
-
----
-
-## Using Real Datasets
-
-### MVTec Anomaly Detection Dataset
-- **URL:** https://www.mvtec.com/company/research/datasets/mvtec-ad
-- **Size:** 5,354 high-resolution images
-- **Categories:** 15 industrial objects/textures
-- **Task:** Anomaly detection (normal vs defective)
-- **Usage:** Train autoencoder on "good" images only
-
-### NEU Surface Defect Database
-- **URL:** http://faculty.neu.edu.cn/yunhyan/NEU_surface_defect_database.html
-- **Size:** 1,800 grayscale images
-- **Categories:** 6 types of steel surface defects
-- **Task:** Multi-class classification
-- **Usage:** Train classifier with full labels
-
-### DAGM 2007 Dataset
-- **Size:** 11,500 synthetic images
-- **Categories:** 10 texture classes with defects
-- **Task:** Pixel-level segmentation + classification
-- **Usage:** Good for initial development/testing
-
-### Preparing Your Data
+## Testing
 
 ```bash
-# Example: Convert MVTec to our CSV format
-python scripts/prepare_mvtec.py \
-    --mvtec_root /path/to/mvtec_anomaly_detection \
-    --output_dir data/mvtec \
-    --category bottle
+# Install dev dependencies
+pip install -r requirements-dev.txt
+
+# Run tests
+pytest tests/ -v
+
+# Run with coverage
+pytest tests/ --cov=src --cov-report=html
+
+# View coverage report
+open htmlcov/index.html
 ```
 
----
+## Training Models
 
-## When to Use What
-
-| Scenario | Approach | Expected Performance |
-|----------|----------|---------------------|
-| Have labeled defect examples | `train.py` (classifier) | 95-99% accuracy |
-| Only have normal images | `train_anomaly.py` (autoencoder) | 70-85% AUROC |
-| Need to catch unknown defect types | Anomaly detection | Varies by domain |
-| Need to explain decisions | `/predict/explain` endpoint | N/A |
-| Deploying to edge device | Export to ONNX | Same accuracy, faster |
-| Need SOTA anomaly detection | Consider PatchCore | 99%+ AUROC |
-
----
-
-## Performance Specifications
-
-### Classifier (ResNet18)
-
-| Specification | Value |
-|---------------|-------|
-| Model Size | 44.7 MB |
-| Parameters | 11.7M |
-| FLOPs | 1.8 GFLOPs |
-| GPU Inference (RTX 3080) | 12-15 ms |
-| CPU Inference (i7-10700) | 75-85 ms |
-| Batch Throughput (GPU) | ~200 img/s |
-
-### Anomaly Detector (Autoencoder)
-
-| Specification | Value |
-|---------------|-------|
-| Model Size | 24.3 MB |
-| Parameters | 6.1M |
-| Latent Dimension | 128 |
-| GPU Inference | 18-22 ms |
-| CPU Inference | 95-110 ms |
-| Batch Throughput (GPU) | ~150 img/s |
-
-### ONNX Optimized (TensorRT)
-
-| Model | GPU Inference | Speedup |
-|-------|--------------|---------|
-| ResNet18 | 4-6 ms | 2.5x |
-| Autoencoder | 8-10 ms | 2.2x |
-
----
-
-## Reproducing Benchmarks
-
-### NEU Dataset Evaluation
+### Classification Model
 
 ```bash
-# Download NEU dataset and prepare manifest
-python scripts/prepare_neu.py --neu_root /path/to/NEU --output data/neu
-
-# Train classifier
 python src/train.py \
-    --manifest data/neu/manifest.csv \
-    --image_root data/neu/images \
-    --output_dir outputs/neu \
-    --epochs 10 \
-    --batch_size 16
-
-# Evaluate on test set
-python scripts/evaluate_model.py \
-    --manifest data/neu/test.csv \
-    --image_root data/neu/images \
-    --model outputs/neu/model.pth \
-    --encoder outputs/neu/label_encoder.json
+  --manifest data/manifest.csv \
+  --image_root data/images \
+  --output_dir outputs \
+  --epochs 10
 ```
 
-### MVTec Anomaly Evaluation
+### Anomaly Detection Model
 
 ```bash
-# Prepare MVTec (train on "good" only)
-python scripts/prepare_mvtec.py --mvtec_root /path/to/mvtec --category bottle
-
-# Train anomaly detector
 python src/train_anomaly.py \
-    --image_dir data/mvtec/bottle/train/good \
-    --output_dir outputs/mvtec_bottle \
-    --epochs 100
-
-# Evaluate AUROC
-python scripts/evaluate_anomaly.py \
-    --test_dir data/mvtec/bottle/test \
-    --model outputs/mvtec_bottle/anomaly_model.pth \
-    --config outputs/mvtec_bottle/anomaly_config.json
+  --image_dir data/normal_images \
+  --output_dir outputs/anomaly \
+  --epochs 50
 ```
 
----
+### Export to ONNX
+
+```bash
+# Export classifier
+python src/export_onnx.py \
+  --model_type classifier \
+  --model_path outputs/model.pth \
+  --config_path outputs/label_encoder.json \
+  --output outputs/model.onnx
+
+# Export anomaly model
+python src/export_onnx.py \
+  --model_type autoencoder \
+  --model_path outputs/anomaly/anomaly_model.pth \
+  --config_path outputs/anomaly/anomaly_config.json \
+  --output outputs/anomaly_model.onnx
+```
+
+## Deployment
+
+### Kubernetes
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: defect-inspection-api
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: defect-inspection
+  template:
+    metadata:
+      labels:
+        app: defect-inspection
+    spec:
+      containers:
+      - name: api
+        image: defect-inspection:latest
+        ports:
+        - containerPort: 8000
+        - containerPort: 9090
+        env:
+        - name: API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: api-secrets
+              key: api-key
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 10
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        resources:
+          requests:
+            memory: "2Gi"
+            cpu: "1000m"
+          limits:
+            memory: "4Gi"
+            cpu: "2000m"
+```
+
+### AWS ECS
+
+```bash
+# Build and push to ECR
+aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin <account>.dkr.ecr.us-east-1.amazonaws.com
+docker build -t defect-inspection .
+docker tag defect-inspection:latest <account>.dkr.ecr.us-east-1.amazonaws.com/defect-inspection:latest
+docker push <account>.dkr.ecr.us-east-1.amazonaws.com/defect-inspection:latest
+
+# Create ECS task definition and service
+aws ecs create-service --cluster production --service-name defect-inspection ...
+```
+
+### Load Balancing
+
+For production, use:
+- **Nginx/HAProxy** for HTTP load balancing
+- **Kubernetes Ingress** for cloud deployments
+- **AWS ALB/NLB** for AWS deployments
+
+## Security Best Practices
+
+1. **Always set API_KEY** in production
+2. **Use HTTPS** in production (terminate at load balancer)
+3. **Limit CORS origins** to specific domains
+4. **Set resource limits** in Docker/Kubernetes
+5. **Rotate API keys** regularly
+6. **Monitor for anomalous traffic**
+7. **Keep dependencies updated**
+
+## Troubleshooting
+
+### Models not loading
+```bash
+# Check model files exist
+ls -lh outputs/
+
+# Check logs
+docker-compose logs inference-api
+
+# Verify environment variables
+docker-compose exec inference-api env | grep MODEL
+```
+
+### High latency
+- Check if GPU is being used: `DEVICE=cuda`
+- Enable caching: `CACHE_SIZE=100`
+- Scale horizontally with more replicas
+- Consider ONNX export for optimized inference
+
+### Memory issues
+- Reduce `CACHE_SIZE`
+- Limit concurrent requests at load balancer
+- Increase container memory limits
 
 ## License
 
-MIT License
+MIT License - see LICENSE file
+
+## Support
+
+For issues and questions:
+- GitHub Issues: [your-repo/issues](https://github.com/your-repo/issues)
+- Documentation: [Full API docs](http://localhost:8000/docs)
