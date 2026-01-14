@@ -2,7 +2,7 @@
 Pydantic schemas for request/response validation.
 """
 
-from typing import Optional
+from typing import Optional, List
 from pydantic import BaseModel, Field
 
 
@@ -22,7 +22,8 @@ class ClassificationResponse(BaseModel):
 
 class ClassificationExplanationResponse(ClassificationResponse):
     """Classification with explanation response."""
-    explanation_image: str
+    explanation_image: Optional[str] = None
+    explanation_url: Optional[str] = None
 
 
 class AnomalyResponse(BaseModel):
@@ -36,7 +37,8 @@ class AnomalyResponse(BaseModel):
 
 class AnomalyHeatmapResponse(AnomalyResponse):
     """Anomaly detection with heatmap response."""
-    error_heatmap: str
+    error_heatmap: Optional[str] = None
+    heatmap_url: Optional[str] = None
 
 
 class ErrorResponse(BaseModel):
@@ -44,3 +46,31 @@ class ErrorResponse(BaseModel):
     error: str
     detail: Optional[str] = None
     request_id: Optional[str] = None
+
+
+class ImageResultSchema(BaseModel):
+    """Result for a single image in a batch."""
+    filename: str
+    prediction: Optional[str] = None
+    confidence: Optional[float] = None
+    error: Optional[str] = None
+    inference_time_ms: Optional[float] = None
+
+
+class BatchSubmitResponse(BaseModel):
+    """Batch submission response."""
+    job_id: str
+    status: str
+    total_images: int
+
+
+class BatchStatusResponse(BaseModel):
+    """Batch status response."""
+    job_id: str
+    status: str
+    total_images: int
+    completed_images: int
+    results: Optional[List[ImageResultSchema]] = None
+    error_message: Optional[str] = None
+    created_at: str
+    updated_at: str
